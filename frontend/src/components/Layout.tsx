@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Wallet, TrendingUp, User, LogOut } from 'lucide-react';
+import { Wallet, TrendingUp, User, LogOut, Linkedin, Twitter, Github } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 
@@ -65,8 +65,8 @@ export const Layout: React.FC = () => {
               <span className="w-8 h-8 rounded-lg bg-brand-green flex items-center justify-center text-dark-bg">
                 <TrendingUp className="w-5 h-5 font-black" />
               </span>
-              <span className="bg-gradient-to-r from-white via-neutral-100 to-neutral-400 bg-clip-text text-transparent">
-                ANTIGRAVITY <span className="text-brand-green font-semibold">CEX</span>
+              <span className="bg-gradient-to-r from-white via-neutral-100 to-neutral-400 bg-clip-text text-transparent font-extrabold text-2xl tracking-wider">
+                <span className="text-brand-green">CEX</span>
               </span>
             </Link>
 
@@ -163,15 +163,41 @@ export const Layout: React.FC = () => {
 
       {/* Footer */}
       <footer className="bg-dark-bg border-t border-dark-border py-4 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-xs text-dark-text-secondary space-y-2 md:space-y-0">
-          <div>
-            &copy; 2026 ANTIGRAVITY Exchange Inc. All rights reserved.
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-dark-text-secondary space-y-3 sm:space-y-0">
+          <div className="flex items-center space-x-6">
+            <a
+              href="https://www.linkedin.com/in/lakshay-yadav-7141532a9/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center space-x-1.5 text-dark-text-secondary hover:text-brand-green transition-colors"
+            >
+              <Linkedin className="w-4 h-4" />
+              <span>LinkedIn</span>
+            </a>
+            <a
+              href="https://x.com/LakshayYadav21"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center space-x-1.5 text-dark-text-secondary hover:text-brand-green transition-colors"
+            >
+              <Twitter className="w-4 h-4" />
+              <span>X</span>
+            </a>
+            <a
+              href="https://github.com/Lkshayyadav/CEX"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center space-x-1.5 text-dark-text-secondary hover:text-brand-green transition-colors"
+            >
+              <Github className="w-4 h-4" />
+              <span>GitHub</span>
+            </a>
           </div>
-          <div className="flex space-x-4">
-            <a href="#" className="hover:text-dark-text-primary">API Docs</a>
-            <a href="#" className="hover:text-dark-text-primary">Terms of Service</a>
-            <a href="#" className="hover:text-dark-text-primary">Privacy Policy</a>
-            <span className="text-brand-green flex items-center"><span className="w-1.5 h-1.5 rounded-full bg-brand-green inline-block mr-1.5 animate-pulse"></span>Engine Online</span>
+          <div className="flex items-center space-x-2">
+            <span className="text-brand-green flex items-center">
+              <span className="w-1.5 h-1.5 rounded-full bg-brand-green inline-block mr-1.5 animate-pulse"></span>
+              Engine Online
+            </span>
           </div>
         </div>
       </footer>

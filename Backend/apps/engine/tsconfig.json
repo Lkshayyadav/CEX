@@ -11,6 +11,5 @@
     "outDir": "./dist",
     "rootDir": "./src"
   },
-  "include": ["src/**/*"],
-  "exclude": ["src/test_phase2.ts", "src/test_phase3.ts", "src/test_phase4.ts"]
+  "include": ["src/**/*"]
 }
