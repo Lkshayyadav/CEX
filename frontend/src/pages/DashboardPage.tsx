@@ -40,12 +40,17 @@ export const DashboardPage: React.FC = () => {
   const [interval, setInterval] = useState('1m');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [marketDropdownOpen, setMarketDropdownOpen] = useState(false);
+  const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   const [tickerData, setTickerData] = useState<MarketTickerDTO | null>(null);
 
   const chartRef = useRef<CandlestickChartHandle | null>(null);
   const orderBookRef = useRef<HTMLDivElement>(null);
   const openOrdersRef = useRef<HTMLDivElement>(null);
+
+  const handleOrderPlaced = () => {
+    setRefreshTrigger((prev) => prev + 1);
+  };
 
   const fetchTickerData = async () => {
     try {
@@ -285,7 +290,7 @@ export const DashboardPage: React.FC = () => {
                 FIFO FIFO-1
               </span>
             </div>
-            <OrderBook symbol={selectedMarket} currentPrice={priceNum} />
+            <OrderBook symbol={selectedMarket} currentPrice={priceNum} refreshTrigger={refreshTrigger} />
           </div>
         </div>
       </div>
@@ -306,9 +311,7 @@ export const DashboardPage: React.FC = () => {
           <OrderEntry
             symbol={selectedMarket}
             currentPrice={priceNum || 50000}
-            onOrderPlaced={() => {
-              // Trigger refresh if needed
-            }}
+            onOrderPlaced={handleOrderPlaced}
           />
         </div>
 
@@ -324,7 +327,7 @@ export const DashboardPage: React.FC = () => {
               Live Feed
             </span>
           </div>
-          <RecentTrades symbol={selectedMarket} />
+          <RecentTrades symbol={selectedMarket} refreshTrigger={refreshTrigger} />
         </div>
       </div>
 
@@ -332,7 +335,7 @@ export const DashboardPage: React.FC = () => {
           4. Open Orders Table Section
       ========================================== */}
       <div ref={openOrdersRef} className="bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-5 shadow-xs">
-        <OpenOrders symbol={selectedMarket} />
+        <OpenOrders symbol={selectedMarket} refreshTrigger={refreshTrigger} />
       </div>
     </motion.div>
   );

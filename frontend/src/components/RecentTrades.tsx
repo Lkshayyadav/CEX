@@ -12,9 +12,10 @@ interface TradeItem {
 
 interface RecentTradesProps {
   symbol: string;
+  refreshTrigger?: number;
 }
 
-export const RecentTrades: React.FC<RecentTradesProps> = ({ symbol }) => {
+export const RecentTrades: React.FC<RecentTradesProps> = ({ symbol, refreshTrigger }) => {
   const [trades, setTrades] = useState<TradeItem[]>([]);
 
   const fetchTrades = async () => {
@@ -37,25 +38,18 @@ export const RecentTrades: React.FC<RecentTradesProps> = ({ symbol }) => {
 
   useEffect(() => {
     fetchTrades();
-    const timer = setInterval(fetchTrades, 4000);
+    const timer = setInterval(fetchTrades, 3000);
     return () => clearInterval(timer);
-  }, [symbol]);
+  }, [symbol, refreshTrigger]);
 
   const symbolKey = symbol.replace('/', '_');
+  useSubscription(`trades:${symbolKey}`, () => {
+    fetchTrades();
+  });
+
   useSubscription(`order:${symbolKey}`, (event: any) => {
-    const { type, data } = event;
-    if (type !== 'ORDER_MATCHED' || !data || !data.fills) return;
-
-    if (Array.isArray(data.fills) && data.fills.length > 0) {
-      const newTrades: TradeItem[] = data.fills.map((f: any) => ({
-        id: f.id || Math.random().toString(),
-        price: f.price,
-        quantity: f.qty || f.quantity,
-        time: new Date().toLocaleTimeString(),
-        side: f.takerSide || 'BUY',
-      }));
-
-      setTrades((prev) => [...newTrades, ...prev].slice(0, 15));
+    if (event?.type === 'ORDER_MATCHED') {
+      fetchTrades();
     }
   });
 

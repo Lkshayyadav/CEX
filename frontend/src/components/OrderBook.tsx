@@ -11,9 +11,10 @@ interface OrderBookLevel {
 interface OrderBookProps {
   symbol: string;
   currentPrice?: number;
+  refreshTrigger?: number;
 }
 
-export const OrderBook: React.FC<OrderBookProps> = ({ symbol, currentPrice = 50000 }) => {
+export const OrderBook: React.FC<OrderBookProps> = ({ symbol, currentPrice = 50000, refreshTrigger }) => {
   const [bids, setBids] = useState<OrderBookLevel[]>([]);
   const [asks, setAsks] = useState<OrderBookLevel[]>([]);
   const [spread, setSpread] = useState<string>('0.00');
@@ -58,7 +59,7 @@ export const OrderBook: React.FC<OrderBookProps> = ({ symbol, currentPrice = 500
     fetchOrderBook();
     const timer = setInterval(fetchOrderBook, 3000);
     return () => clearInterval(timer);
-  }, [symbol]);
+  }, [symbol, refreshTrigger]);
 
   const symbolKey = symbol.replace('/', '_');
   useSubscription(`depth:${symbolKey}`, () => {
