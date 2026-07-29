@@ -1,493 +1,339 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ArrowUpRight } from 'lucide-react';
-import { useWebSocketStream, useWebSocket } from '../context/WebSocketContext';
+import React, { useState, useRef, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import {
+  TrendingUp,
+  Maximize2,
+  Minimize2,
+  Zap,
+  Activity,
+  BarChart2,
+  Sparkles,
+  ChevronDown,
+} from 'lucide-react';
+import { CandlestickChart, type CandlestickChartHandle } from '../components/CandlestickChart';
+import { OrderBook } from '../components/OrderBook';
 import { OrderEntry } from '../components/OrderEntry';
-import { CandlestickChart } from '../components/CandlestickChart';
-import type { CandlestickChartHandle } from '../components/CandlestickChart';
+import { RecentTrades } from '../components/RecentTrades';
 import { OpenOrders } from '../components/OpenOrders';
 import { api } from '../lib/api';
 
-interface OrderBookLevel {
-  price: string;
-  qty: string;
-  total: string;
-  depthPct: number;
-}
+const MARKETS = [
+  { symbol: 'BTC/USDT', name: 'Bitcoin' },
+  { symbol: 'ETH/USDT', name: 'Ethereum' },
+  { symbol: 'SOL/USDT', name: 'Solana' },
+];
 
-interface RecentTrade {
-  price: string;
-  qty: string;
-  time: string;
-  side: 'BUY' | 'SELL';
-}
+const INTERVALS = ['1m', '15m', '1h', '1d'];
 
-// No initial mock data. Using actual live order book depth and trade executions.
+interface MarketTickerDTO {
+  symbol: string;
+  lastPrice: string;
+  priceChange24h: string;
+  priceChangePercent24h: string;
+  high24h: string;
+  low24h: string;
+  volume24h: string;
+}
 
 export const DashboardPage: React.FC = () => {
-  const [marketSymbol, setMarketSymbol] = useState('BTC/USDT');
-  const [interval, setInterval] = useState<'1m' | '15m' | '1h' | '1d'>('1m');
-  const [isChartMaximized, setIsChartMaximized] = useState(false);
-  const chartRef = useRef<CandlestickChartHandle>(null);
+  const [selectedMarket, setSelectedMarket] = useState('BTC/USDT');
+  const [interval, setInterval] = useState('1m');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [marketDropdownOpen, setMarketDropdownOpen] = useState(false);
 
-  const [stats, setStats] = useState({
-    lastPrice: '0.00',
-    change: '0.00%',
-    high: '0.00',
-    low: '0.00',
-    volume: '0.0000',
-    base: 'BTC',
-    quote: 'USDT',
-  });
-  const [lastPrice, setLastPrice] = useState<number>(0);
+  const [tickerData, setTickerData] = useState<MarketTickerDTO | null>(null);
 
-  const prevPriceRef = useRef<number>(lastPrice);
+  const chartRef = useRef<CandlestickChartHandle | null>(null);
+  const orderBookRef = useRef<HTMLDivElement>(null);
+  const openOrdersRef = useRef<HTMLDivElement>(null);
+
+  const fetchTickerData = async () => {
+    try {
+      const response = await api.get<{ success: boolean; data: MarketTickerDTO }>(
+        `/markets/${selectedMarket.replace('/', '-')}/ticker`
+      );
+      if (response.data && response.data.success) {
+        setTickerData(response.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch market ticker:', err);
+    }
+  };
+
   useEffect(() => {
-    prevPriceRef.current = lastPrice;
-  }, [lastPrice]);
+    fetchTickerData();
+    const timer = window.setInterval(fetchTickerData, 5000);
+    return () => window.clearInterval(timer);
+  }, [selectedMarket]);
 
-  // WebSocket Live States
-  const [rawBids, setRawBids] = useState<Array<{ price: string; quantity: string }>>([]);
-  const [rawAsks, setRawAsks] = useState<Array<{ price: string; quantity: string }>>([]);
-  const [recentTrades, setRecentTrades] = useState<RecentTrade[]>([]);
-
-  const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);
-  const handleOrderPlaced = () => setOrdersRefreshTrigger((prev) => prev + 1);
-
-  const { isConnected } = useWebSocket();
-
-  // Reset feeds and price when market symbol changes, and fetch static snapshot
   useEffect(() => {
-    setStats({
-      lastPrice: '0.00',
-      change: '0.00%',
-      high: '0.00',
-      low: '0.00',
-      volume: '0.0000',
-      base: marketSymbol.split('/')[0],
-      quote: marketSymbol.split('/')[1] || 'USDT',
-    });
-    setLastPrice(0);
-    prevPriceRef.current = 0;
-    setRawBids([]);
-    setRawAsks([]);
-    setRecentTrades([]);
-
-    let active = true;
-
-    const fetchMarketStats = async () => {
-      try {
-        const response = await api.get(`/markets/${marketSymbol.replace('/', '-')}/stats`);
-        if (active && response.data?.success) {
-          const s = response.data.data;
-          setStats({
-            lastPrice: s.lastPrice || '0.00',
-            change: s.change || '0.00%',
-            high: s.high || '0.00',
-            low: s.low || '0.00',
-            volume: s.volume || '0.0000',
-            base: s.base || marketSymbol.split('/')[0],
-            quote: s.quote || marketSymbol.split('/')[1] || 'USDT',
-          });
-          if (s.lastPrice) {
-            const parsedPrice = parseFloat(s.lastPrice);
-            setLastPrice(parsedPrice);
-            prevPriceRef.current = parsedPrice;
-          }
-        }
-      } catch (err) {
-        console.error('Failed to fetch market stats:', err);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) {
+        setIsFullscreen(false);
       }
     };
-
-    const fetchDepthSnapshot = async () => {
-      try {
-        const response = await api.get(`/markets/${marketSymbol.replace('/', '-')}/depth`);
-        if (active && response.data?.success) {
-          const depthData = response.data.data;
-          if (depthData.bids) {
-            setRawBids(depthData.bids.map((b: any) => ({ price: b[0], quantity: b[1] })));
-          }
-          if (depthData.asks) {
-            setRawAsks(depthData.asks.map((a: any) => ({ price: a[0], quantity: a[1] })));
-          }
-        }
-      } catch (err) {
-        console.error('Failed to fetch depth snapshot:', err);
-      }
-    };
-
-    const fetchTradesHistory = async () => {
-      try {
-        const response = await api.get(`/markets/${marketSymbol.replace('/', '-')}/trades`);
-        if (active && response.data?.success) {
-          const trades = response.data.data;
-          setRecentTrades(trades.map((t: any) => ({
-            price: parseFloat(t.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-            qty: parseFloat(t.quantity).toFixed(4),
-            time: new Date(t.timestamp).toLocaleTimeString(),
-            side: t.side,
-          })));
-          if (trades.length > 0) {
-            const latestPrice = parseFloat(trades[0].price);
-            setLastPrice(latestPrice);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to fetch trades history:', err);
-      }
-    };
-
-    fetchMarketStats();
-    fetchDepthSnapshot();
-    fetchTradesHistory();
-
+    if (isFullscreen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      active = false;
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
     };
-  }, [marketSymbol]);
+  }, [isFullscreen]);
 
-
-  // Derive subscription keys (e.g. BTC_USDT)
-  const symbolKey = marketSymbol.replace('/', '_');
-  const depthStream = `depth:${symbolKey}`;
-  const tradeStream = `trade:${symbolKey}`;
-
-  // Subscribe to real-time depth events (as authoritative backup stream)
-  useWebSocketStream(depthStream, (event: any) => {
-    if (event.bids) {
-      setRawBids(event.bids.map((b: any) => ({ price: b[0], quantity: b[1] })));
-    }
-    if (event.asks) {
-      setRawAsks(event.asks.map((a: any) => ({ price: a[0], quantity: a[1] })));
-    }
-  });
-
-
-  // Subscribe to real-time trade events
-  useWebSocketStream(tradeStream, (event: any) => {
-    if (event.trades && Array.isArray(event.trades)) {
-      event.trades.forEach((trade: any) => {
-        const parsedPrice = parseFloat(trade.price);
-        const parsedQty = parseFloat(trade.quantity || '0');
-        setLastPrice(parsedPrice);
-
-        setRecentTrades((prev) => {
-          const formattedTime = new Date(trade.timestamp || Date.now()).toLocaleTimeString();
-          const newTrade: RecentTrade = {
-            price: parsedPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-            qty: parsedQty.toFixed(4),
-            time: formattedTime,
-            side: trade.side === 'SELL' ? 'SELL' : 'BUY',
-          };
-          return [newTrade, ...prev].slice(0, 20);
-        });
-
-        setStats((prev) => {
-          const prevHigh = parseFloat(prev.high);
-          const prevLow = parseFloat(prev.low);
-          const newHigh = prevHigh === 0 ? parsedPrice : Math.max(prevHigh, parsedPrice);
-          const newLow = prevLow === 0 ? parsedPrice : Math.min(prevLow, parsedPrice);
-          const newVol = parseFloat(prev.volume) + parsedQty;
-
-          return {
-            ...prev,
-            lastPrice: parsedPrice.toFixed(2),
-            high: newHigh.toFixed(2),
-            low: newLow.toFixed(2),
-            volume: newVol.toFixed(4),
-          };
-        });
-      });
-    }
-  });
-
-
-  // Process and sort bids (BUY orders, highest first)
-  const getDisplayBids = (): OrderBookLevel[] => {
-    const dataSource = rawBids;
-    const sorted = [...dataSource]
-      .map((b) => ({ price: parseFloat(b.price), qty: parseFloat(b.quantity) }))
-      .sort((a, b) => b.price - a.price)
-      .slice(0, 5);
-
-    let runningTotal = 0;
-    const mapped = sorted.map((item) => {
-      runningTotal += item.qty;
-      return {
-        price: item.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-        qty: item.qty.toFixed(4),
-        total: runningTotal,
-      };
-    });
-
-    const maxTotal = runningTotal || 1;
-    return mapped.map((item) => ({
-      ...item,
-      total: item.total.toFixed(4),
-      depthPct: Math.min(100, Math.round((item.total / maxTotal) * 100)),
-    }));
-  };
-
-  // Process and sort asks (SELL orders, lowest first)
-  const getDisplayAsks = (): OrderBookLevel[] => {
-    const dataSource = rawAsks;
-    const sorted = [...dataSource]
-      .map((a) => ({ price: parseFloat(a.price), qty: parseFloat(a.quantity) }))
-      .sort((a, b) => a.price - b.price)
-      .slice(0, 5);
-
-    let runningTotal = 0;
-    const mapped = sorted.map((item) => {
-      runningTotal += item.qty;
-      return {
-        price: item.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-        qty: item.qty.toFixed(4),
-        total: runningTotal,
-      };
-    });
-
-    const maxTotal = runningTotal || 1;
-    return mapped.map((item) => ({
-      ...item,
-      total: item.total.toFixed(4),
-      depthPct: Math.min(100, Math.round((item.total / maxTotal) * 100)),
-    }));
-  };
-
-  const displayBids = getDisplayBids();
-  const displayAsks = getDisplayAsks();
-  const displayTrades = recentTrades;
-
-  // Calculate spreads
-  const highestBid = displayBids[0] ? parseFloat(displayBids[0].price.replace(/,/g, '')) : lastPrice;
-  const lowestAsk = displayAsks[0] ? parseFloat(displayAsks[0].price.replace(/,/g, '')) : lastPrice;
-  const spread = Math.abs(lowestAsk - highestBid);
-
-  const priceColorClass =
-    lastPrice > prevPriceRef.current
-      ? 'text-brand-green'
-      : lastPrice < prevPriceRef.current
-      ? 'text-brand-red'
-      : 'text-white';
+  const priceNum = tickerData ? parseFloat(tickerData.lastPrice) : 0;
+  const priceChangePercentNum = tickerData ? parseFloat(tickerData.priceChangePercent24h) : 0;
+  const isPositiveChange = priceChangePercentNum >= 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* Top Header stats ticker bar */}
-      <div className="lg:col-span-12 bg-dark-card border border-dark-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center space-x-4">
-          <select
-            value={marketSymbol}
-            onChange={(e) => setMarketSymbol(e.target.value)}
-            className="bg-dark-bg border border-dark-border text-white text-base font-bold rounded-lg px-3 py-1 focus:outline-none focus:border-brand-green"
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
+      className="space-y-6 selection:bg-[#e8542e] selection:text-white pb-12"
+    >
+      {/* ==========================================
+          1. Top Market Ticker Bar (Weave Style)
+      ========================================== */}
+      <section className="bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        {/* Left: Market Dropdown Selector */}
+        <div className="relative">
+          <button
+            onClick={() => setMarketDropdownOpen(!marketDropdownOpen)}
+            className="flex items-center space-x-3 bg-[#eae7de] border border-[#e0dcd3] hover:bg-[#e3dfd4] px-4 py-2 rounded-2xl transition-all cursor-pointer"
           >
-            <option value="BTC/USDT">BTC/USDT</option>
-            <option value="ETH/USDT">ETH/USDT</option>
-            <option value="SOL/USDT">SOL/USDT</option>
-          </select>
-          <span className={`text-lg font-mono font-bold ${priceColorClass}`}>
-            ${lastPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
-        </div>
+            <div className="w-8 h-8 rounded-xl bg-[#8a3324] text-white font-black text-xs flex items-center justify-center shadow-xs">
+              {selectedMarket.split('/')[0]}
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-bold text-[#8a3324] leading-none flex items-center space-x-1">
+                <span>{selectedMarket}</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${marketDropdownOpen ? 'rotate-180 text-[#e8542e]' : ''}`} />
+              </div>
+              <div className="text-[10px] font-mono font-semibold text-[#5a524c] mt-0.5">
+                ${priceNum > 0 ? priceNum.toLocaleString(undefined, { minimumFractionDigits: 2 }) : '---'}
+              </div>
+            </div>
+          </button>
 
-        <div className="flex space-x-6 text-xs font-mono">
-          <div>
-            <span className="text-dark-text-secondary block">24h Change</span>
-            <span className={`font-bold flex items-center ${stats.change.startsWith('+') ? 'text-brand-green' : 'text-brand-red'}`}>
-              <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" /> {stats.change}
-            </span>
-          </div>
-          <div>
-            <span className="text-dark-text-secondary block">24h High</span>
-            <span className="text-white font-bold">${stats.high}</span>
-          </div>
-          <div>
-            <span className="text-dark-text-secondary block">24h Low</span>
-            <span className="text-white font-bold">${stats.low}</span>
-          </div>
-          <div>
-            <span className="text-dark-text-secondary block">24h Volume({stats.base})</span>
-            <span className="text-white font-bold">
-              {stats.volume} {stats.base}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Candlestick Chart */}
-      <div className={isChartMaximized 
-        ? "fixed inset-0 z-50 bg-[#0c0d12] p-6 flex flex-col"
-        : "lg:col-span-6 bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col min-h-[480px]"
-      }>
-        <div className="flex items-center justify-between border-b border-dark-border pb-3 mb-4">
-          <h3 className="font-bold text-white text-sm">
-            Candlestick Chart - {marketSymbol} ({interval})
-          </h3>
-          <div className="flex items-center space-x-3 text-xs text-dark-text-secondary">
-            <div className="flex space-x-1.5">
-              {(['1m', '15m', '1h', '1d'] as const).map((it) => (
-                <span
-                  key={it}
-                  onClick={() => setInterval(it)}
-                  className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                    interval === it
-                      ? 'bg-dark-bg text-brand-green font-bold border border-brand-green/20'
-                      : 'hover:text-white hover:bg-dark-bg/50'
+          {/* Dropdown Options */}
+          {marketDropdownOpen && (
+            <div className="absolute top-full left-0 mt-2 w-48 bg-[#faf8f5] border border-[#e0dcd3] rounded-2xl shadow-lg p-2 z-50 space-y-1">
+              {MARKETS.map((m) => (
+                <button
+                  key={m.symbol}
+                  onClick={() => {
+                    setSelectedMarket(m.symbol);
+                    setMarketDropdownOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex justify-between items-center ${
+                    selectedMarket === m.symbol ? 'bg-[#e8542e] text-white' : 'text-[#1c1917] hover:bg-[#eae7de]'
                   }`}
                 >
-                  {it}
-                </span>
+                  <span>{m.symbol}</span>
+                  <span className="text-[10px] opacity-80">{m.name}</span>
+                </button>
               ))}
             </div>
-            <button
-              onClick={() => setIsChartMaximized(!isChartMaximized)}
-              className="text-dark-text-secondary hover:text-white transition-colors p-1 rounded bg-dark-bg/30 hover:bg-dark-bg/60 flex items-center justify-center"
-              title={isChartMaximized ? "Minimize Chart" : "Maximize Chart"}
-            >
-              {isChartMaximized ? (
-                // Minimize Icon (Exit Full Screen)
-                <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ width: '18px', height: '18px' }}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 9L3 3m0 0l3.5 0M3 3v3.5M15 9l6-6m0 0l-3.5 0M21 3v3.5M9 15l-6 6m0 0h3.5M3 21v-3.5M15 15l6 6m0 0h-3.5M21 21v-3.5" />
-                </svg>
-              ) : (
-                // Maximize Icon (Full Screen)
-                <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ width: '18px', height: '18px' }}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h6M3 3v6M21 3h-6M21 3v6M3 21h6M3 21v-6M21 21h-6M21 21v-6" />
-                </svg>
-              )}
-            </button>
+          )}
+        </div>
+
+        {/* Center/Right: Key Market Metrics */}
+        <div className="flex flex-wrap items-center gap-6 text-xs">
+          <div>
+            <span className="text-[10px] text-[#7a7269] uppercase font-semibold block">24h Change</span>
+            <span className={`font-mono font-bold flex items-center ${isPositiveChange ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
+              {isPositiveChange ? '+' : ''}{priceChangePercentNum.toFixed(2)}%
+            </span>
+          </div>
+
+          <div>
+            <span className="text-[10px] text-[#7a7269] uppercase font-semibold block">24h High</span>
+            <span className="font-mono font-bold text-[#8a3324]">
+              ${tickerData?.high24h ? parseFloat(tickerData.high24h).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '---'}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-[10px] text-[#7a7269] uppercase font-semibold block">24h Low</span>
+            <span className="font-mono font-bold text-[#8a3324]">
+              ${tickerData?.low24h ? parseFloat(tickerData.low24h).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '---'}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-[10px] text-[#7a7269] uppercase font-semibold block">24h Volume ({selectedMarket.split('/')[0]})</span>
+            <span className="font-mono font-bold text-[#1c1917]">
+              {tickerData?.volume24h ? parseFloat(tickerData.volume24h).toFixed(2) : '---'}
+            </span>
+          </div>
+
+          <div className="hidden lg:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-[#eae7de] border border-[#e0dcd3] text-[11px] font-semibold text-[#8a3324]">
+            <Zap className="w-3.5 h-3.5 text-[#e8542e]" />
+            <span>Matching Latency: &lt; 0.4ms</span>
           </div>
         </div>
-        <div className={isChartMaximized ? "flex-1 w-full h-[calc(100vh-120px)]" : "h-[380px] w-full"}>
-          <CandlestickChart
-            ref={chartRef}
-            basePrice={lastPrice}
-            symbol={marketSymbol}
-            interval={interval}
+      </section>
+
+      {/* ==========================================
+          2. Main Trading Grid: Chart | OrderBook | OrderEntry
+      ========================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Candlestick Chart (7 cols) */}
+        <div
+          className={`bg-[#faf8f5] transition-all flex flex-col justify-between ${
+            isFullscreen
+              ? 'fixed inset-0 z-[100] p-4 sm:p-6 bg-[#faf8f5] rounded-none border-none shadow-none w-screen h-screen overflow-hidden'
+              : 'border border-[#e0dcd3] rounded-3xl p-5 shadow-xs lg:col-span-7'
+          }`}
+        >
+          {/* Chart Header Bar */}
+          <div className="flex items-center justify-between border-b border-[#e0dcd3] pb-3 mb-4 shrink-0">
+            <div className="flex items-center space-x-3">
+              <div className="w-8 h-8 rounded-xl bg-[#8a3324] text-white flex items-center justify-center font-bold shadow-xs">
+                <BarChart2 className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center space-x-2">
+                  <h2 className="text-sm font-black text-[#8a3324] leading-tight">
+                    {selectedMarket} TradingView Chart
+                  </h2>
+                  {isFullscreen && (
+                    <span
+                      className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md ${
+                        isPositiveChange ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      ${priceNum > 0 ? priceNum.toLocaleString(undefined, { minimumFractionDigits: 2 }) : '---'} ({isPositiveChange ? '+' : ''}{priceChangePercentNum.toFixed(2)}%)
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-[#5a524c] font-mono font-medium">
+                  {interval} • Real-time Order Matching Engine Feed
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              {/* Interval Buttons */}
+              <div className="flex bg-[#eae7de] p-1 rounded-xl border border-[#e0dcd3]">
+                {INTERVALS.map((tf) => (
+                  <button
+                    key={tf}
+                    onClick={() => setInterval(tf)}
+                    className={`px-3 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                      interval === tf ? 'bg-[#e8542e] text-white shadow-xs' : 'text-[#5a524c] hover:text-[#1c1917]'
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+              </div>
+
+              {/* Fullscreen Toggle Button */}
+              <button
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer shadow-2xs font-bold text-xs ${
+                  isFullscreen
+                    ? 'bg-[#8a3324] text-white border-[#8a3324] hover:bg-[#e8542e]'
+                    : 'bg-[#eae7de] border-[#e0dcd3] hover:bg-[#e8542e] hover:text-white text-[#5a524c]'
+                }`}
+                title={isFullscreen ? 'Exit Fullscreen (ESC)' : 'TradingView Fullscreen'}
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-4 h-4" />
+                    <span className="hidden sm:inline">Exit Fullscreen</span>
+                    <span className="text-[9px] bg-white/20 px-1.5 py-0.5 rounded font-mono">ESC</span>
+                  </>
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Chart Container - TradingView Dynamic Height */}
+          <div
+            className={`w-full relative overflow-hidden ${
+              isFullscreen ? 'flex-1 h-full min-h-0' : 'h-[420px] rounded-2xl'
+            }`}
+          >
+            <CandlestickChart
+              ref={chartRef}
+              basePrice={priceNum || 50000}
+              symbol={selectedMarket}
+              interval={interval}
+              theme="light"
+            />
+          </div>
+        </div>
+
+        {/* Middle Column: Live Orderbook (5 cols on lg) */}
+        <div ref={orderBookRef} className="lg:col-span-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-6">
+          {/* Order Book Card */}
+          <div className="bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-[#e0dcd3] pb-3 mb-3">
+              <h2 className="text-sm font-bold text-[#8a3324] flex items-center space-x-1.5">
+                <Activity className="w-4 h-4 text-[#e8542e]" />
+                <span>Live Order Book</span>
+              </h2>
+              <span className="text-[10px] font-mono bg-[#eae7de] text-[#8a3324] px-2 py-0.5 rounded-full font-bold">
+                FIFO FIFO-1
+              </span>
+            </div>
+            <OrderBook symbol={selectedMarket} currentPrice={priceNum} />
+          </div>
+        </div>
+      </div>
+
+      {/* ==========================================
+          3. Bottom Row: Order Entry Form & Recent Trades
+      ========================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Order Entry Execution Box (5 cols) */}
+        <div className="lg:col-span-5 bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-[#e0dcd3] pb-3 mb-3">
+            <h2 className="text-sm font-bold text-[#8a3324] flex items-center space-x-1.5">
+              <TrendingUp className="w-4 h-4 text-[#e8542e]" />
+              <span>Execute Order</span>
+            </h2>
+            <span className="text-[10px] text-[#7a7269] font-mono">0.0% Maker / 0.1% Taker</span>
+          </div>
+          <OrderEntry
+            symbol={selectedMarket}
+            currentPrice={priceNum || 50000}
+            onOrderPlaced={() => {
+              // Trigger refresh if needed
+            }}
           />
         </div>
-      </div>
 
-      {/* Order Book Panel */}
-      <div className="lg:col-span-3 bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col min-h-[480px]">
-        <h3 className="font-bold text-white text-sm border-b border-dark-border pb-3 mb-3 flex items-center justify-between">
-          <span>Order Book</span>
-          <span className="flex items-center space-x-1.5 text-[10px] font-normal">
-            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-brand-green animate-pulse' : 'bg-brand-red animate-ping'}`} />
-            <span className={isConnected ? 'text-dark-text-secondary' : 'text-brand-red font-bold'}>
-              {isConnected ? 'Live' : 'Reconnecting...'}
+        {/* Recent Market Trades (7 cols) */}
+        <div className="lg:col-span-7 bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-[#e0dcd3] pb-3 mb-3">
+            <h2 className="text-sm font-bold text-[#8a3324] flex items-center space-x-1.5">
+              <Sparkles className="w-4 h-4 text-[#e8542e]" />
+              <span>Recent Market Trades</span>
+            </h2>
+            <span className="text-[10px] text-[#10b981] font-mono font-bold flex items-center">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] inline-block mr-1 animate-pulse"></span>
+              Live Feed
             </span>
-          </span>
-        </h3>
-
-        {/* Table Headers */}
-        <div className="grid grid-cols-3 text-[10px] font-mono text-dark-text-secondary mb-2 px-1">
-          <span>Price({stats.quote})</span>
-          <span className="text-right">Size({stats.base})</span>
-          <span className="text-right">Total({stats.base})</span>
-        </div>
-
-        {/* Asks (Sell Orders) - Rendered lowest price bottom */}
-        <div className="flex-1 flex flex-col justify-end space-y-1 font-mono text-xs">
-          {displayAsks.length === 0 ? (
-            <div className="py-8 text-center text-[11px] text-dark-text-secondary italic">
-              No sell orders open
-            </div>
-          ) : (
-            [...displayAsks].reverse().map((ask, idx) => (
-              <div key={idx} className="grid grid-cols-3 relative px-1 py-0.5 hover:bg-neutral-800/40 rounded transition-all">
-                <div
-                  className="absolute right-0 top-0 bottom-0 bg-brand-red/10 border-r-2 border-brand-red/35 pointer-events-none"
-                  style={{ width: `${ask.depthPct}%` }}
-                ></div>
-                <span className="text-brand-red relative z-10">{ask.price}</span>
-                <span className="text-right text-dark-text-primary relative z-10">{ask.qty}</span>
-                <span className="text-right text-dark-text-secondary relative z-10">{ask.total}</span>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Spread / Mid-Market Price Indicator */}
-        <div className="my-3 py-2 border-y border-dark-border/40 flex items-center justify-between px-1">
-          <span className={`text-sm font-bold font-mono ${priceColorClass} flex items-center`}>
-            ${lastPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
-          <span className={`text-[10px] font-mono font-medium ${priceColorClass}`}>
-            Spread: {spread.toFixed(2)}
-          </span>
-        </div>
-
-        {/* Bids (Buy Orders) - Rendered highest price top */}
-        <div className="flex-1 flex flex-col justify-start space-y-1 font-mono text-xs">
-          {displayBids.length === 0 ? (
-            <div className="py-8 text-center text-[11px] text-dark-text-secondary italic">
-              No buy orders open
-            </div>
-          ) : (
-            displayBids.map((bid, idx) => (
-              <div key={idx} className="grid grid-cols-3 relative px-1 py-0.5 hover:bg-neutral-800/40 rounded transition-all">
-                <div
-                  className="absolute right-0 top-0 bottom-0 bg-brand-green/10 border-r-2 border-brand-green/35 pointer-events-none"
-                  style={{ width: `${bid.depthPct}%` }}
-                ></div>
-                <span className="text-brand-green relative z-10">{bid.price}</span>
-                <span className="text-right text-dark-text-primary relative z-10">{bid.qty}</span>
-                <span className="text-right text-dark-text-secondary relative z-10">{bid.total}</span>
-              </div>
-            ))
-          )}
+          </div>
+          <RecentTrades symbol={selectedMarket} />
         </div>
       </div>
 
-      {/* Trade Execution Panel – extracted to OrderEntry component */}
-      <OrderEntry marketSymbol={marketSymbol} lastPrice={lastPrice} onOrderPlaced={handleOrderPlaced} />
-
-      {/* Recent Trades panel */}
-      <div className="lg:col-span-12 bg-dark-card border border-dark-border rounded-xl p-4">
-        <h3 className="font-bold text-white text-sm border-b border-dark-border pb-3 mb-4">Recent Market Trades</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead>
-              <tr className="text-[10px] text-dark-text-secondary uppercase border-b border-dark-border/40 pb-2">
-                <th className="pb-2">Time</th>
-                <th className="pb-2">Price({stats.quote})</th>
-                <th className="pb-2 text-right">Size({stats.base})</th>
-                <th className="pb-2 text-right">Type</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-dark-border/20">
-              {displayTrades.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-8 text-center text-dark-text-secondary italic">
-                    No trades executed yet in this market
-                  </td>
-                </tr>
-              ) : (
-                displayTrades.map((trade, idx) => (
-                  <tr key={idx} className="hover:bg-neutral-800/20 transition-all">
-                    <td className="py-2.5 text-dark-text-secondary">{trade.time}</td>
-                    <td className={`py-2.5 font-bold ${trade.side === 'BUY' ? 'text-brand-green' : 'text-brand-red'}`}>
-                      {trade.price}
-                    </td>
-                    <td className="py-2.5 text-right text-dark-text-primary">{trade.qty}</td>
-                    <td className="py-2.5 text-right">
-                      <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        trade.side === 'BUY' ? 'bg-brand-green/10 text-brand-green' : 'bg-brand-red/10 text-brand-red'
-                      }`}>
-                        {trade.side}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* ==========================================
+          4. Open Orders Table Section
+      ========================================== */}
+      <div ref={openOrdersRef} className="bg-[#faf8f5] border border-[#e0dcd3] rounded-3xl p-5 shadow-xs">
+        <OpenOrders symbol={selectedMarket} />
       </div>
-
-      {/* Open Orders panel */}
-      <OpenOrders marketSymbol={marketSymbol} refreshTrigger={ordersRefreshTrigger} />
-    </div>
-
+    </motion.div>
   );
 };

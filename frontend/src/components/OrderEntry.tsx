@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,8 +8,8 @@ import type { OrderSide, OrderType, Order } from '@cex/types';
 import type { AxiosError } from 'axios';
 
 interface OrderEntryProps {
-  marketSymbol: string; // e.g. "BTC/USDT"
-  lastPrice: number;
+  symbol: string; // e.g. "BTC/USDT"
+  currentPrice: number;
   onOrderPlaced?: () => void;
 }
 
@@ -27,18 +27,18 @@ interface CreateOrderResponse {
   data: Order;
 }
 
-export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice, onOrderPlaced }) => {
+export const OrderEntry: React.FC<OrderEntryProps> = ({ symbol, currentPrice, onOrderPlaced }) => {
   const { isLoggedIn } = useAuth();
 
   const [side, setSide] = useState<OrderSide>('BUY');
   const [type, setType] = useState<OrderType>('LIMIT');
-  const [price, setPrice] = useState<string>(lastPrice.toString());
+  const [price, setPrice] = useState<string>(currentPrice ? currentPrice.toString() : '50000');
   const [quantity, setQuantity] = useState<string>('0.10');
   const [loading, setLoading] = useState(false);
   const [pendingOrderIds, setPendingOrderIds] = useState<Set<string>>(new Set());
 
   // WebSocket Subscription to check order status updates from engine
-  const symbolKey = marketSymbol.replace('/', '_');
+  const symbolKey = symbol.replace('/', '_');
   useSubscription(`order:${symbolKey}`, (event: any) => {
     const { type: eventType, data } = event;
     if (!eventType || !data || !data.order) return;
@@ -60,8 +60,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
     }
   });
 
-  // Derive base/quote from "BTC/USDT"
-  const [base, quote] = marketSymbol.split('/');
+  const [base, quote] = symbol.split('/');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +79,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
       quantity: string;
       price?: string;
     } = {
-      marketSymbol,         // backend validator accepts "BTC/USDT" format
+      marketSymbol: symbol,
       side,
       type,
       quantity,
@@ -95,14 +94,12 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
 
       if (response.data.success) {
         const order = response.data.data;
-        // Add to pending set
         setPendingOrderIds((prev) => {
           const next = new Set(prev);
           next.add(order.id);
           return next;
         });
         toast.loading('Awaiting Matching Engine settlement...', { id: order.id });
-        // Clear quantity after success; keep price for quick re-orders
         setQuantity('0.10');
       }
     } catch (err) {
@@ -117,45 +114,41 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
   };
 
   return (
-    <div className="lg:col-span-3 bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col">
-      <h3 className="font-bold text-white text-sm border-b border-dark-border pb-3 mb-4">
-        Execute Trade
-      </h3>
-
+    <div className="flex flex-col space-y-4 font-sans text-[#1c1917]">
       {/* BUY / SELL Switch */}
-      <div className="grid grid-cols-2 gap-2 mb-4">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => setSide('BUY')}
-          className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`py-2 rounded-2xl text-xs font-extrabold transition-all cursor-pointer shadow-xs ${
             side === 'BUY'
-              ? 'bg-brand-green text-dark-bg shadow-lg shadow-brand-green/10'
-              : 'bg-dark-bg text-dark-text-secondary hover:text-white border border-dark-border'
+              ? 'bg-[#10b981] text-white shadow-emerald-500/20'
+              : 'bg-[#eae7de] text-[#5a524c] hover:text-[#1c1917] border border-[#e0dcd3]'
           }`}
         >
-          BUY
+          BUY {base}
         </button>
         <button
           type="button"
           onClick={() => setSide('SELL')}
-          className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`py-2 rounded-2xl text-xs font-extrabold transition-all cursor-pointer shadow-xs ${
             side === 'SELL'
-              ? 'bg-brand-red text-white shadow-lg shadow-brand-red/10'
-              : 'bg-dark-bg text-dark-text-secondary hover:text-white border border-dark-border'
+              ? 'bg-[#ef4444] text-white shadow-red-500/20'
+              : 'bg-[#eae7de] text-[#5a524c] hover:text-[#1c1917] border border-[#e0dcd3]'
           }`}
         >
-          SELL
+          SELL {base}
         </button>
       </div>
 
       {/* LIMIT / MARKET Tabs */}
-      <div className="flex border-b border-dark-border/40 pb-2 mb-4 text-xs font-semibold text-dark-text-secondary space-x-4">
+      <div className="flex border-b border-[#e0dcd3] pb-2 text-xs font-bold text-[#5a524c] space-x-4">
         {(['LIMIT', 'MARKET'] as OrderType[]).map((t) => (
           <span
             key={t}
             onClick={() => setType(t)}
-            className={`cursor-pointer pb-1.5 transition-colors capitalize ${
-              type === t ? 'border-b-2 border-brand-green text-white' : 'hover:text-white'
+            className={`cursor-pointer pb-1 transition-colors capitalize ${
+              type === t ? 'border-b-2 border-[#e8542e] text-[#8a3324]' : 'hover:text-[#8a3324]'
             }`}
           >
             {t.charAt(0) + t.slice(1).toLowerCase()}
@@ -164,10 +157,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
       </div>
 
       {/* Input Form */}
-      <form onSubmit={handleSubmit} className="space-y-4 flex-1 flex flex-col">
+      <form onSubmit={handleSubmit} className="space-y-3">
         {type === 'LIMIT' && (
           <div>
-            <div className="flex justify-between text-xs text-dark-text-secondary mb-1">
+            <div className="flex justify-between text-[11px] font-bold text-[#7a7269] mb-1 uppercase tracking-wider">
               <span>Price</span>
               <span>{quote}</span>
             </div>
@@ -178,14 +171,14 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
               required
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              className="w-full bg-dark-bg border border-dark-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-green font-mono"
+              className="w-full bg-white border border-[#e0dcd3] rounded-xl px-3.5 py-2 text-sm text-[#1c1917] focus:outline-none focus:border-[#e8542e] font-mono font-medium"
               placeholder="0.00"
             />
           </div>
         )}
 
         <div>
-          <div className="flex justify-between text-xs text-dark-text-secondary mb-1">
+          <div className="flex justify-between text-[11px] font-bold text-[#7a7269] mb-1 uppercase tracking-wider">
             <span>Amount</span>
             <span>{base}</span>
           </div>
@@ -196,29 +189,33 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="w-full bg-dark-bg border border-dark-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-green font-mono"
+            className="w-full bg-white border border-[#e0dcd3] rounded-xl px-3.5 py-2 text-sm text-[#1c1917] focus:outline-none focus:border-[#e8542e] font-mono font-medium"
             placeholder="0.000"
           />
         </div>
 
-        {/* Quick-fill percentage buttons */}
-        <div className="grid grid-cols-4 gap-1.5 text-[10px] text-dark-text-secondary font-mono">
+        {/* Quick percentage buttons */}
+        <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono font-bold text-[#5a524c]">
           {[25, 50, 75, 100].map((pct) => (
             <button
               key={pct}
               type="button"
-              className="bg-dark-bg hover:bg-neutral-800 border border-dark-border py-1 text-center rounded cursor-pointer transition-colors"
+              onClick={() => {
+                const baseVal = 0.5 * (pct / 100);
+                setQuantity(baseVal.toFixed(3));
+              }}
+              className="bg-[#eae7de] hover:bg-[#e3dfd4] border border-[#e0dcd3] py-1 text-center rounded-lg cursor-pointer transition-colors"
             >
               {pct}%
             </button>
           ))}
         </div>
 
-        {/* Estimated cost line */}
+        {/* Estimated cost */}
         {type === 'LIMIT' && quantity && price && (
-          <div className="text-[10px] text-dark-text-secondary font-mono flex justify-between px-1">
-            <span>Est. Total</span>
-            <span className="text-white">
+          <div className="text-[11px] font-mono font-bold text-[#5a524c] flex justify-between px-1 pt-1">
+            <span>Est. Order Value</span>
+            <span className="text-[#8a3324]">
               {(parseFloat(quantity || '0') * parseFloat(price || '0')).toLocaleString(undefined, {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -228,42 +225,42 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ marketSymbol, lastPrice,
           </div>
         )}
 
-        <div className="pt-1 mt-auto">
+        <div className="pt-2">
           <button
             type="submit"
             disabled={loading || pendingOrderIds.size > 0}
-            className={`w-full py-3 rounded-xl text-xs font-black transition-all text-center cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50 ${
+            className={`w-full py-3 rounded-full text-xs font-extrabold transition-all text-center cursor-pointer flex items-center justify-center space-x-2 shadow-sm disabled:opacity-50 ${
               side === 'BUY'
-                ? 'bg-brand-green text-dark-bg hover:opacity-90'
-                : 'bg-brand-red text-white hover:opacity-90'
+                ? 'bg-[#10b981] hover:bg-[#059669] text-white'
+                : 'bg-[#ef4444] hover:bg-[#dc2626] text-white'
             }`}
           >
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Submitting to Queue...</span>
+                <span>Submitting Order...</span>
               </>
             ) : pendingOrderIds.size > 0 ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-dark-bg" />
-                <span>Settling on Engine...</span>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Engine Settlement...</span>
               </>
             ) : (
-              <span>
-                {side} {marketSymbol}
-              </span>
+              <>
+                <span>Place {side} Order</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
             )}
           </button>
         </div>
       </form>
 
-      {/* Auth prompt */}
       {!isLoggedIn && (
-        <p className="mt-3 text-[10px] text-center text-dark-text-secondary">
-          <a href="/login" className="text-brand-green hover:underline font-semibold">
+        <p className="pt-2 text-[11px] text-center text-[#5a524c] font-medium">
+          <a href="/login" className="text-[#8a3324] hover:text-[#e8542e] font-bold underline">
             Sign in
           </a>{' '}
-          to place orders
+          to place live orders
         </p>
       )}
     </div>

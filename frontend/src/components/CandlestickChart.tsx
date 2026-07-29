@@ -19,10 +19,11 @@ interface CandlestickChartProps {
   basePrice: number;
   symbol: string;
   interval?: string;
+  theme?: 'light' | 'dark';
 }
 
 export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickChartProps>(
-  ({ basePrice: _basePrice, symbol, interval = '1m' }, ref) => {
+  ({ basePrice: _basePrice, symbol, interval = '1m', theme = 'light' }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -30,17 +31,14 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
 
     const { isConnected } = useWebSocket();
 
-    // Expose updateCandle to parent for future real-time kline feeds
     useImperativeHandle(ref, () => ({
       updateCandle(candle: CandlestickData<Time>) {
         seriesRef.current?.update(candle);
       },
     }));
 
-    // ── Fetch history kline data ─────────────────────────────────────────────
     const fetchHistoryAndLoad = async () => {
       try {
-        // The REST endpoint is /api/v1/markets/:symbol/candles
         const response = await api.get(`/markets/${symbol.replace('/', '-')}/candles`, {
           params: { interval },
         });
@@ -48,7 +46,6 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
           const fetchedCandles = response.data.data;
           
           if (fetchedCandles.length > 0) {
-            // Sort by time ascending
             const sortedCandles = [...fetchedCandles]
               .map((c: any) => ({
                 time: c.time as Time,
@@ -62,7 +59,6 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
             seriesRef.current?.setData(sortedCandles);
             lastCandleRef.current = sortedCandles[sortedCandles.length - 1];
           } else {
-            // Set empty data instead of seeding mock
             seriesRef.current?.setData([]);
             lastCandleRef.current = null;
           }
@@ -73,34 +69,35 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
       }
     };
 
-    // ── Chart lifecycle ───────────────────────────────────────────────────────
     useEffect(() => {
       if (!containerRef.current) return;
 
+      const isLightTheme = theme === 'light';
       const initialHeight = containerRef.current.clientHeight || 380;
+
       const chart = createChart(containerRef.current, {
         width: containerRef.current.clientWidth,
         height: initialHeight,
         layout: {
-          background: { type: ColorType.Solid, color: '#0d0f14' },
-          textColor: '#6b7280',
+          background: { type: ColorType.Solid, color: isLightTheme ? '#faf8f5' : '#0d0f14' },
+          textColor: isLightTheme ? '#5a524c' : '#6b7280',
           fontFamily: "'Inter', 'ui-sans-serif', sans-serif",
           fontSize: 11,
         },
         grid: {
-          vertLines: { color: '#1e2129' },
-          horzLines: { color: '#1e2129' },
+          vertLines: { color: isLightTheme ? '#e0dcd3' : '#1e2129' },
+          horzLines: { color: isLightTheme ? '#e0dcd3' : '#1e2129' },
         },
         crosshair: {
-          vertLine: { color: '#374151', width: 1, style: 2 },
-          horzLine: { color: '#374151', width: 1, style: 2 },
+          vertLine: { color: isLightTheme ? '#8a3324' : '#374151', width: 1, style: 2 },
+          horzLine: { color: isLightTheme ? '#8a3324' : '#374151', width: 1, style: 2 },
         },
         rightPriceScale: {
-          borderColor: '#1e2129',
-          textColor: '#6b7280',
+          borderColor: isLightTheme ? '#e0dcd3' : '#1e2129',
+          textColor: isLightTheme ? '#5a524c' : '#6b7280',
         },
         timeScale: {
-          borderColor: '#1e2129',
+          borderColor: isLightTheme ? '#e0dcd3' : '#1e2129',
           timeVisible: true,
           secondsVisible: false,
         },
@@ -109,23 +106,21 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
       });
 
       const series = chart.addSeries(CandlestickSeries, {
-        upColor: '#0ecb81',
-        downColor: '#f6465d',
-        borderUpColor: '#0ecb81',
-        borderDownColor: '#f6465d',
-        wickUpColor: '#0ecb81',
-        wickDownColor: '#f6465d',
+        upColor: '#10b981',
+        downColor: '#ef4444',
+        borderUpColor: '#10b981',
+        borderDownColor: '#ef4444',
+        wickUpColor: '#10b981',
+        wickDownColor: '#ef4444',
       });
 
       chartRef.current = chart;
       seriesRef.current = series;
 
-      // Initial history load
       if (isConnected) {
         fetchHistoryAndLoad();
       }
 
-      // ── Responsive resize ─────────────────────────────────────────────────
       const ro = new ResizeObserver(() => {
         if (containerRef.current) {
           const w = containerRef.current.clientWidth;
@@ -142,18 +137,14 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
         seriesRef.current = null;
         lastCandleRef.current = null;
       };
-      // Re-create chart when symbol or interval changes
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [symbol, interval]);
+    }, [symbol, interval, theme]);
 
-    // Handle WebSocket reconnect and symbol/interval change history updates
     useEffect(() => {
       if (isConnected && seriesRef.current) {
         fetchHistoryAndLoad();
       }
     }, [isConnected, symbol, interval]);
 
-    // Subscribe to live order matching engine events for trades
     const symbolKey = symbol.replace('/', '_');
     useSubscription(`order:${symbolKey}`, (event: any) => {
       const { type, data } = event;
@@ -173,12 +164,10 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
         else if (cleanInterval === '1d') stepSec = 24 * 60 * 60;
 
         const candleTime = (Math.floor(tradeTimeSec / stepSec) * stepSec) as Time;
-
         const lastCandle = lastCandleRef.current;
         let updatedCandle: CandlestickData<Time>;
 
         if (lastCandle && lastCandle.time === candleTime) {
-          // Update existing candle in the current bucket
           updatedCandle = {
             time: candleTime,
             open: lastCandle.open,
@@ -187,7 +176,6 @@ export const CandlestickChart = forwardRef<CandlestickChartHandle, CandlestickCh
             close: tradePrice,
           };
         } else {
-          // Append new candle (bucket rollover)
           const openPrice = lastCandle ? lastCandle.close : tradePrice;
           updatedCandle = {
             time: candleTime,

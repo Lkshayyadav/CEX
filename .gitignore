@@ -34,6 +34,10 @@ lerna-debug.log*
 .DS_Store
 Thumbs.db
 
+# Agent & Skill cache
+.agents/
+skills-lock.json
+
 # IDE directories
 .idea/
 .vscode/

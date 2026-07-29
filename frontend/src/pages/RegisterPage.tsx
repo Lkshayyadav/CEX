@@ -1,18 +1,27 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { Mail, Lock, ArrowRight, User as UserIcon, AlertCircle, Loader2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useActiveCurrencyRoute } from '../utils/currencyRouterStore';
 
 export const RegisterPage: React.FC = () => {
+  const activeRoute = useActiveCurrencyRoute();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!agreed) {
+      setError('Please agree to the Terms of Service to proceed.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -24,8 +33,7 @@ export const RegisterPage: React.FC = () => {
       });
 
       if (response.data && response.data.success) {
-        // Redirect to login page on success
-        navigate('/login', { state: { message: 'Registration successful! Please log in.' } });
+        navigate('/login', { state: { message: 'Account created successfully! Please sign in.' } });
       } else {
         setError('Failed to register. Unexpected response from server.');
       }
@@ -39,114 +47,154 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8 bg-dark-card border border-dark-border p-8 rounded-2xl">
-        <div className="text-center">
-          <h2 className="text-3xl font-extrabold text-white">Create Account</h2>
-          <p className="mt-2 text-sm text-dark-text-secondary">
-            Get started with sub-millisecond execution speeds
+    <div className="min-h-[85vh] bg-[#f4f1ea] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 selection:bg-[#e8542e] selection:text-white">
+      {/* Brand Header */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+        className="mb-6 text-center"
+      >
+        <Link to="/" className="inline-flex items-center space-x-2.5 group">
+          <motion.div
+            key={activeRoute.code}
+            initial={{ scale: 0.75, rotate: -12 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ duration: 0.3 }}
+            className="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-md group-hover:scale-105 transition-all duration-300"
+            style={{ backgroundColor: activeRoute.color }}
+          >
+            {activeRoute.symbol}
+          </motion.div>
+          <div className="flex items-baseline space-x-1.5">
+            <span className="font-extrabold text-3xl tracking-tight text-[#8a3324]">
+              cex
+            </span>
+            <span
+              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md transition-colors duration-300"
+              style={{ backgroundColor: activeRoute.bg, color: activeRoute.color }}
+            >
+              {activeRoute.code}
+            </span>
+          </div>
+        </Link>
+      </motion.div>
+
+      {/* Main Form Container */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.1 }}
+        className="max-w-md w-full bg-[#eae7de] border border-[#e0dcd3] p-8 sm:p-10 rounded-3xl shadow-sm space-y-6"
+      >
+        <div className="text-center space-y-1.5">
+          <h2 className="text-3xl font-bold text-[#8a3324] tracking-tight">Create Account</h2>
+          <p className="text-xs text-[#5a524c] font-medium">
+            Get started with sub-millisecond trade execution speeds & real-time orderbooks
           </p>
         </div>
 
         {error && (
-          <div className="flex items-center space-x-2 p-3.5 bg-brand-red/10 border border-brand-red/20 rounded-xl text-xs text-brand-red">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="flex items-center space-x-2 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700"
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600" />
             <span>{error}</span>
-          </div>
+          </motion.div>
         )}
 
-        <form className="mt-8 space-y-6" onSubmit={onSubmit}>
-          <div className="space-y-4 rounded-md shadow-sm">
-            <div>
-              <label className="text-xs font-semibold text-dark-text-secondary uppercase tracking-wider">Username</label>
-              <div className="mt-1.5 relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <UserIcon className="h-4 w-4 text-dark-text-secondary" />
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="bg-dark-bg border border-dark-border rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-green transition-all"
-                  placeholder="trader101"
-                />
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <div>
+            <label className="text-[11px] font-bold text-[#7a7269] uppercase tracking-wider block mb-1.5">
+              Username
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#7a7269]">
+                <UserIcon className="h-4 w-4" />
               </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-dark-text-secondary uppercase tracking-wider">Email Address</label>
-              <div className="mt-1.5 relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail className="h-4 w-4 text-dark-text-secondary" />
-                </div>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="bg-dark-bg border border-dark-border rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-green transition-all"
-                  placeholder="name@domain.com"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-dark-text-secondary uppercase tracking-wider">Password</label>
-              <div className="mt-1.5 relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-4 w-4 text-dark-text-secondary" />
-                </div>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="bg-dark-bg border border-dark-border rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-green transition-all"
-                  placeholder="••••••••"
-                />
-              </div>
+              <input
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="bg-white border border-[#e0dcd3] rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-[#1c1917] placeholder-[#a39e93] focus:outline-none focus:border-[#e8542e] focus:ring-1 focus:ring-[#e8542e] transition-all font-medium"
+                placeholder="trader101"
+              />
             </div>
           </div>
 
-          <div className="flex items-start">
+          <div>
+            <label className="text-[11px] font-bold text-[#7a7269] uppercase tracking-wider block mb-1.5">
+              Email Address
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#7a7269]">
+                <Mail className="h-4 w-4" />
+              </div>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="bg-white border border-[#e0dcd3] rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-[#1c1917] placeholder-[#a39e93] focus:outline-none focus:border-[#e8542e] focus:ring-1 focus:ring-[#e8542e] transition-all font-medium"
+                placeholder="name@domain.com"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-[#7a7269] uppercase tracking-wider block mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#7a7269]">
+                <Lock className="h-4 w-4" />
+              </div>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="bg-white border border-[#e0dcd3] rounded-xl w-full pl-10 pr-4 py-2.5 text-sm text-[#1c1917] placeholder-[#a39e93] focus:outline-none focus:border-[#e8542e] focus:ring-1 focus:ring-[#e8542e] transition-all font-medium"
+                placeholder="••••••••"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-start pt-1">
             <div className="flex items-center h-5">
               <input
                 id="terms"
                 name="terms"
                 type="checkbox"
-                required
-                className="h-4 w-4 bg-dark-bg border-dark-border rounded text-brand-green focus:ring-brand-green"
+                checked={agreed}
+                onChange={(e) => setAgreed(e.target.checked)}
+                className="h-4 w-4 bg-white border-[#e0dcd3] rounded text-[#e8542e] focus:ring-[#e8542e] cursor-pointer"
               />
             </div>
-            <div className="ml-3 text-xs">
-              <label htmlFor="terms" className="text-dark-text-secondary">
-                I agree to the{' '}
-                <a href="#" className="font-semibold text-brand-green hover:underline">
-                  Terms of Service
-                </a>{' '}
-                and{' '}
-                <a href="#" className="font-semibold text-brand-green hover:underline">
-                  Privacy Policy
-                </a>
+            <div className="ml-2 text-xs">
+              <label htmlFor="terms" className="text-[#5a524c] cursor-pointer">
+                I agree to the <span className="font-bold text-[#8a3324]">Terms of Service</span> and <span className="font-bold text-[#8a3324]">Privacy Policy</span>
               </label>
             </div>
           </div>
 
-          <div>
+          <div className="pt-2">
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-2.5 px-4 border border-transparent text-sm font-semibold rounded-xl text-dark-bg bg-brand-green hover:opacity-90 focus:outline-none transition-all items-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="w-full flex justify-center items-center space-x-2 py-3 px-4 text-xs font-bold rounded-full text-white bg-[#e8542e] hover:bg-[#d44420] transition-all cursor-pointer shadow-sm hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Processing...</span>
+                  <span>Creating Account...</span>
                 </>
               ) : (
                 <>
-                  <span>Create Account</span>
+                  <span>Complete Registration</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -154,15 +202,15 @@ export const RegisterPage: React.FC = () => {
           </div>
         </form>
 
-        <div className="text-center pt-2">
-          <p className="text-xs text-dark-text-secondary">
+        <div className="text-center pt-2 border-t border-[#e0dcd3]">
+          <p className="text-xs text-[#5a524c]">
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-brand-green hover:underline">
+            <Link to="/login" className="font-bold text-[#8a3324] hover:text-[#e8542e] hover:underline">
               Sign in instead
             </Link>
           </p>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
