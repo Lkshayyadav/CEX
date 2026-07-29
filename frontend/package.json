@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "prebuild": "pnpm --filter @cex/types build && pnpm --filter @cex/common build",
+    "build": "pnpm --filter @cex/types build && tsc && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
