@@ -160,5 +160,24 @@ export const marketRepository = {
       orderBy: { createdAt: 'desc' },
     });
   },
+
+  /**
+   * Fetch open or partially filled orders for a specific market to build depth snapshot fallback.
+   */
+  async getOpenOrdersForMarket(marketId: string) {
+    return prisma.order.findMany({
+      where: {
+        marketId,
+        status: { in: ['OPEN', 'PARTIALLY_FILLED'] },
+      },
+      select: {
+        id: true,
+        side: true,
+        price: true,
+        quantity: true,
+        filledQuantity: true,
+      },
+    });
+  },
 };
 

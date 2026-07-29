@@ -24,10 +24,11 @@ router.get('/markets', marketController.getMarkets);
 router.get('/markets/:symbol', validateRequestParams(getMarketBySymbolSchema), marketController.getMarketBySymbol);
 
 /**
- * GET /api/v1/markets/:symbol/depth
- * Returns the current order book depth snapshot from Redis.
+ * GET /api/v1/markets/:symbol/depth & /orderbook
+ * Returns the current order book depth snapshot from Redis / DB.
  */
 router.get('/markets/:symbol/depth', validateRequestParams(getMarketBySymbolSchema), marketController.getMarketDepth);
+router.get('/markets/:symbol/orderbook', validateRequestParams(getMarketBySymbolSchema), marketController.getMarketDepth);
 
 /**
  * GET /api/v1/markets/:symbol/candles

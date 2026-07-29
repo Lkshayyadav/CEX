@@ -22,7 +22,7 @@ export const OrderBook: React.FC<OrderBookProps> = ({ symbol, currentPrice = 500
 
   const fetchOrderBook = async () => {
     try {
-      const response = await api.get(`/markets/${symbol.replace('/', '-')}/orderbook`);
+      const response = await api.get(`/markets/${symbol.replace('/', '-')}/depth`);
       if (response.data?.success) {
         const { bids: rawBids = [], asks: rawAsks = [] } = response.data.data;
 

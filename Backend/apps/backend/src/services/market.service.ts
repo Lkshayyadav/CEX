@@ -90,18 +90,55 @@ export const marketService = {
     }
 
     const channelSymbol = uppercaseSymbol.replace('/', '_');
-    const snapshotStr = await redis.get(`market:${channelSymbol}:depth:snapshot`);
-
-    if (snapshotStr) {
-      return JSON.parse(snapshotStr);
+    try {
+      const snapshotStr = await redis.get(`market:${channelSymbol}:depth:snapshot`);
+      if (snapshotStr) {
+        const snapshot = JSON.parse(snapshotStr);
+        if (
+          (snapshot.bids && snapshot.bids.length > 0) ||
+          (snapshot.asks && snapshot.asks.length > 0)
+        ) {
+          return snapshot;
+        }
+      }
+    } catch (err) {
+      console.warn('Redis depth read failed, falling back to database depth:', err);
     }
 
-    // Return empty depth if no snapshot exists yet
+    // Fallback: Query open and partially filled orders from database
+    const dbOrders = await marketRepository.getOpenOrdersForMarket(market.id);
+
+    const bidsMap: Map<string, number> = new Map();
+    const asksMap: Map<string, number> = new Map();
+
+    for (const order of dbOrders) {
+      if (!order.price) continue;
+      const totalQty = parseFloat(order.quantity.toString());
+      const filledQty = parseFloat(order.filledQuantity.toString());
+      const remainingQty = totalQty - filledQty;
+      if (remainingQty <= 0) continue;
+
+      const priceKey = parseFloat(order.price.toString()).toFixed(2);
+      if (order.side === 'BUY') {
+        bidsMap.set(priceKey, (bidsMap.get(priceKey) || 0) + remainingQty);
+      } else if (order.side === 'SELL') {
+        asksMap.set(priceKey, (asksMap.get(priceKey) || 0) + remainingQty);
+      }
+    }
+
+    const bids: [string, string][] = Array.from(bidsMap.entries())
+      .map(([price, size]) => [price, size.toFixed(4)] as [string, string])
+      .sort((a, b) => parseFloat(b[0]) - parseFloat(a[0])); // Bids descending
+
+    const asks: [string, string][] = Array.from(asksMap.entries())
+      .map(([price, size]) => [price, size.toFixed(4)] as [string, string])
+      .sort((a, b) => parseFloat(a[0]) - parseFloat(b[0])); // Asks ascending
+
     return {
       symbol: uppercaseSymbol,
-      bids: [],
-      asks: [],
-      timestamp: new Date().getTime(),
+      bids,
+      asks,
+      timestamp: Date.now(),
     };
   },
 
