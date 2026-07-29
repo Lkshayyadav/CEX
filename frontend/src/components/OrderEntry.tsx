@@ -35,24 +35,17 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ symbol, currentPrice, on
   const [price, setPrice] = useState<string>(currentPrice ? currentPrice.toString() : '50000');
   const [quantity, setQuantity] = useState<string>('0.10');
   const [loading, setLoading] = useState(false);
-  const [pendingOrderIds, setPendingOrderIds] = useState<Set<string>>(new Set());
 
   // WebSocket Subscription to check order status updates from engine
   const symbolKey = symbol.replace('/', '_');
   useSubscription(`order:${symbolKey}`, (event: any) => {
     const { type: eventType, data } = event;
-    if (!eventType || !data || !data.order) return;
-    const orderId = data.order.id;
+    if (!eventType || !data) return;
 
-    if (pendingOrderIds.has(orderId)) {
-      setPendingOrderIds((prev) => {
-        const next = new Set(prev);
-        next.delete(orderId);
-        return next;
-      });
+    if (eventType === 'ORDER_MATCHED' && data.fills && Array.isArray(data.fills) && data.fills.length > 0) {
       toast.success(
-        `Engine Confirmed: ${data.order.side} ${data.order.type} order is ${data.order.status}!`,
-        { id: orderId, duration: 4000 }
+        `Trade Executed: Match confirmed in ${symbol}!`,
+        { id: `match-${Date.now()}`, duration: 4000 }
       );
       if (onOrderPlaced) {
         onOrderPlaced();
@@ -94,12 +87,12 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ symbol, currentPrice, on
 
       if (response.data.success) {
         const order = response.data.data;
-        setPendingOrderIds((prev) => {
-          const next = new Set(prev);
-          next.add(order.id);
-          return next;
-        });
-        toast.loading('Awaiting Matching Engine settlement...', { id: order.id });
+        toast.success(
+          `Order Placed: ${order.side} ${order.quantity} ${base} ${order.price ? `@ $${parseFloat(order.price).toLocaleString()}` : 'Market'}`
+        );
+        if (onOrderPlaced) {
+          onOrderPlaced();
+        }
         setQuantity('0.10');
       }
     } catch (err) {
@@ -228,7 +221,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ symbol, currentPrice, on
         <div className="pt-2">
           <button
             type="submit"
-            disabled={loading || pendingOrderIds.size > 0}
+            disabled={loading}
             className={`w-full py-3 rounded-full text-xs font-extrabold transition-all text-center cursor-pointer flex items-center justify-center space-x-2 shadow-sm disabled:opacity-50 ${
               side === 'BUY'
                 ? 'bg-[#10b981] hover:bg-[#059669] text-white'
@@ -239,11 +232,6 @@ export const OrderEntry: React.FC<OrderEntryProps> = ({ symbol, currentPrice, on
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Submitting Order...</span>
-              </>
-            ) : pendingOrderIds.size > 0 ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Engine Settlement...</span>
               </>
             ) : (
               <>

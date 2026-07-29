@@ -56,6 +56,8 @@ export const OrderBook: React.FC<OrderBookProps> = ({ symbol, currentPrice = 500
 
   useEffect(() => {
     fetchOrderBook();
+    const timer = setInterval(fetchOrderBook, 3000);
+    return () => clearInterval(timer);
   }, [symbol]);
 
   const symbolKey = symbol.replace('/', '_');

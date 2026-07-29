@@ -37,6 +37,8 @@ export const RecentTrades: React.FC<RecentTradesProps> = ({ symbol }) => {
 
   useEffect(() => {
     fetchTrades();
+    const timer = setInterval(fetchTrades, 4000);
+    return () => clearInterval(timer);
   }, [symbol]);
 
   const symbolKey = symbol.replace('/', '_');
